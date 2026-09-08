@@ -1,6 +1,6 @@
 # Go-FO
 
-**Go**ogle **F**onts **O**ffline — a single-file Python CLI that downloads a Google Fonts stylesheet and everything it references, then rewrites the CSS to point at the local copies.
+**Go** **F**onts **O**ffline — a single-file Python CLI that downloads stylesheets from Google Fonts, Bunny Fonts, Fontsource (jsDelivr), or any other CSS source, and rewrites the `@font-face` rules to point at local copies.
 
 Useful when you need fonts bundled with your project: air-gapped machines, GDPR-conscious deployments that must not hit `fonts.gstatic.com`, offline demos, or just faster first paint without a third-party round trip.
 
@@ -27,7 +27,7 @@ Downloading 12 font file(s)
 - **`font-display` control.** Set `swap` (or any other value) on every rule without having to remember `&display=swap` in the URL.
 - **`@import` resolution.** Stylesheets that use `@import url(...)` — common in Fontsource bundles — are fetched recursively and inlined, so every `@font-face` is captured.
 - **Concurrent downloads.** Font files are fetched in parallel (6 workers by default) for faster completion. Adjustable with `--concurrency`.
-- **Automatic retries.** Transient network errors are retried up to 3 times with exponential backoff. Permanent errors (4xx) fail immediately.
+- **Automatic retries.** Each request gets up to 3 attempts, with exponential backoff (1 s, then 2 s) between them, on transient network errors and 5xx responses. Permanent errors (4xx) fail immediately.
 - **Batch mode.** Pass `--from-file urls.txt` to download dozens of families from a manifest — one URL per line, `#` comments and blank lines ignored.
 - **Hashed filenames.** `--hashed` inserts a content hash before the extension (e.g. `inter-400-normal-latin.8909904a.woff2`) for production cache-busting. Re-runs detect existing hashed files and skip them.
 - **Idempotent.** Files already on disk are left alone, so re-running inside a build script costs nothing. `--force` overrides.
@@ -117,6 +117,12 @@ Fontsource from jsdelivr:
 python Go-FO.py "https://cdn.jsdelivr.net/npm/@fontsource/geist-mono@latest/700.css"
 ```
 
+Bunny Fonts:
+
+```bash
+python Go-FO.py "https://fonts.bunny.net/css?family=lato:400,700"
+```
+
 Batch download from a file:
 
 ```bash
@@ -163,7 +169,7 @@ The stylesheet lives alongside the fonts, so every `url()` inside it is a bare f
 1. **Fetch.** Google Fonts inspects the `User-Agent` and returns a stylesheet tailored to what that browser supports. Go-FO sends one request per requested format, using an agent string known to trigger it.
 2. **Resolve imports.** If the stylesheet contains `@import url(...)` rules (common in Fontsource bundles), those are fetched recursively and inlined up to a depth of 5, producing a single flat stylesheet.
 3. **Plan.** Every `@font-face` block is parsed for `font-family`, `font-style`, `font-weight`, and the subset comment Google emits (`/* latin */`), which together become the local filename. Relative font URLs are resolved against the stylesheet's base URL. No font downloads happen in this phase, so the total download count is known before the progress bar starts.
-4. **Download.** Each unique URL is fetched once, even when several stylesheets reference it. Downloads run in parallel (6 workers by default) and retry up to 3 times with exponential backoff on transient errors.
+4. **Download.** Each unique URL is fetched once, even when several stylesheets reference it. Downloads run in parallel (6 workers by default) and make up to 3 attempts with exponential backoff on transient errors.
 5. **Rewrite.** The original CSS is reproduced verbatim except for the edits you asked for: `url()` values, an optional `font-display` declaration, and any `@font-face` block removed by `--subset`. Query strings and fragments are preserved — `?#iefix` for IE8 and `#FontName` for SVG fonts — so legacy formats keep working.
 
 ## Notes and limitations
